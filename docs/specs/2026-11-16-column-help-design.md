@@ -52,6 +52,8 @@ Season:
 - **Avg Cats**: The weekly Avg Cats averaged over the completed weeks.
 - **Record**: The team's real category record (wins–losses–ties) from its actual matchups in those weeks. A week without a matchup, like a bye, counts for All-Play but not here.
 - **Luck**: Real categories won minus Avg Cats, averaged per week. Above zero means the team met weaker opponents than the league average; below zero means tougher ones.
+  On its own line (added 2026-11-30): `Luck = (Record wins + ½ × Record ties) ÷ weeks − Avg Cats`.
+  This equals the per-week average when every week has a real matchup (no byes in a 10-team league).
 
 ## Left to the builder
 

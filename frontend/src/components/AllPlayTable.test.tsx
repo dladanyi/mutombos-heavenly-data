@@ -47,7 +47,8 @@ async function expectHelp(help: Readonly<Record<string, string>>) {
   const user = userEvent.setup()
   for (const [label, text] of Object.entries(help)) {
     await user.click(screen.getByRole('button', { name: label }))
-    expect(screen.getByRole('dialog', { name: label })).toHaveTextContent(text)
+    // The card shows line breaks; toHaveTextContent compares collapsed whitespace.
+    expect(screen.getByRole('dialog', { name: label })).toHaveTextContent(text.replace(/\s+/g, ' '))
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('dialog')).toBeNull()
   }
@@ -65,5 +66,12 @@ describe('column help', () => {
     render(<AllPlaySeasonTable data={allPlaySeason()} />)
     await expectHelp(SEASON_HELP)
     expect(screen.getAllByRole('button')).toHaveLength(5)
+  })
+
+  it('gives the Luck equation on its own line, in terms of the table columns', async () => {
+    render(<AllPlaySeasonTable data={allPlaySeason()} />)
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Luck' }))
+    const text = screen.getByRole('dialog', { name: 'Luck' }).querySelector('p')!.textContent
+    expect(text).toMatch(/\nLuck = \(Record wins \+ ½ × Record ties\) ÷ weeks − Avg Cats$/)
   })
 })

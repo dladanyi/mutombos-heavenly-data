@@ -1,4 +1,5 @@
-/** What each All-Play column heading means, keyed by heading label. Copy: docs/specs/2026-11-16-column-help-design.md */
+/** What each All-Play column heading means, keyed by heading label. A \n starts a new line in the card.
+ * Copy: docs/specs/2026-11-16-column-help-design.md */
 
 export const WEEK_HELP = {
   'Avg Cats':
@@ -14,5 +15,7 @@ export const SEASON_HELP = {
   'Avg Cats': 'The weekly Avg Cats averaged over the completed weeks.',
   Record:
     "The team's real category record (wins–losses–ties) from its actual matchups in those weeks. A week without a matchup, like a bye, counts for All-Play but not here.",
-  Luck: 'Real categories won minus Avg Cats, averaged per week. Above zero means the team met weaker opponents than the league average; below zero means tougher ones.',
+  Luck:
+    'Real categories won minus Avg Cats, averaged per week. Above zero means the team met weaker opponents than the league average; below zero means tougher ones.\n' +
+    'Luck = (Record wins + ½ × Record ties) ÷ weeks − Avg Cats',
 } as const
