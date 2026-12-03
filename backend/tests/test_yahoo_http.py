@@ -1,7 +1,7 @@
 import pytest
 import requests
 
-from app.errors import YahooAccessDenied, YahooUnavailable
+from app.errors import YahooAccessDenied, YahooTokenRejected, YahooUnavailable
 from app.yahoo_http import API_BASE, TOKEN_URL, YahooHttp
 
 
@@ -261,3 +261,43 @@ def test_403_raises_access_denied():
         make(session).get_json("league/454.l.37383")
     assert isinstance(exc.value, YahooUnavailable)
     assert len(session.get_calls) == 1
+
+
+@pytest.mark.parametrize("status", [400, 401])
+def test_rejected_refresh_token_raises_token_rejected(status):
+    session = FakeSession(posts=[FakeResponse(status, {"error": "invalid_grant"})])
+    with pytest.raises(YahooTokenRejected):
+        make(session).get_json("a")
+
+
+@pytest.mark.parametrize("failure", [FakeResponse(500, {}), requests.Timeout("slow")])
+def test_token_endpoint_outage_is_not_token_rejected(failure):
+    session = FakeSession(posts=[failure])
+    with pytest.raises(YahooUnavailable) as exc:
+        make(session).get_json("a")
+    assert not isinstance(exc.value, YahooTokenRejected)
+
+
+def test_rejected_kind_survives_cooldown():
+    clock = Clock()
+    session = FakeSession(posts=[FakeResponse(400, {"error": "invalid_grant"})])
+    http = make(session, clock)
+    with pytest.raises(YahooTokenRejected):
+        http.get_json("a")
+    clock.now += 10
+    with pytest.raises(YahooTokenRejected):  # cooldown: no second POST
+        http.get_json("a")
+    assert len(session.post_calls) == 1
+
+
+def test_outage_kind_survives_cooldown():
+    clock = Clock()
+    session = FakeSession(posts=[requests.Timeout("slow")])
+    http = make(session, clock)
+    with pytest.raises(YahooUnavailable):
+        http.get_json("a")
+    clock.now += 10
+    with pytest.raises(YahooUnavailable) as exc:  # cooldown: no second POST
+        http.get_json("a")
+    assert not isinstance(exc.value, YahooTokenRejected)
+    assert len(session.post_calls) == 1

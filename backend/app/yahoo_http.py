@@ -9,7 +9,7 @@ from collections.abc import Callable
 
 import requests
 
-from app.errors import YahooAccessDenied, YahooUnavailable
+from app.errors import YahooAccessDenied, YahooTokenRejected, YahooUnavailable
 
 TOKEN_URL = "https://api.login.yahoo.com/oauth2/get_token"
 API_BASE = "https://fantasysports.yahooapis.com/fantasy/v2/"
@@ -58,6 +58,8 @@ class YahooHttp:
         self._access_token: str | None = None
         self._expires_at = 0.0
         self._renew_failed_until = 0.0
+        # The kind of the failure that started the cooldown, so a rejected token stays rejected.
+        self._renew_failed_kind: type[YahooUnavailable] = YahooUnavailable
 
     def get_json(self, path: str) -> dict:
         url = API_BASE + path
@@ -101,11 +103,12 @@ class YahooHttp:
             force = force and (rejected is None or rejected == self._access_token)
             if force or self._access_token is None or self._clock() >= self._expires_at - _EXPIRY_MARGIN:
                 if self._clock() < self._renew_failed_until:
-                    raise YahooUnavailable("Yahoo token refresh failed recently; retrying after cooldown")
+                    raise self._renew_failed_kind("Yahoo token refresh failed recently; retrying after cooldown")
                 try:
                     self._renew()
-                except YahooUnavailable:
+                except YahooUnavailable as exc:
                     self._renew_failed_until = self._clock() + _RENEW_COOLDOWN
+                    self._renew_failed_kind = type(exc)
                     raise
             return self._access_token
 
@@ -122,7 +125,8 @@ class YahooHttp:
         if response.status_code != 200:
             log.error("Yahoo token refresh rejected", extra={"status": response.status_code,
                                                              "yahoo_error": _yahoo_error(response)})
-            raise YahooUnavailable(f"Yahoo token refresh returned HTTP {response.status_code}")
+            kind = YahooTokenRejected if 400 <= response.status_code < 500 else YahooUnavailable
+            raise kind(f"Yahoo token refresh returned HTTP {response.status_code}")
         try:
             body = response.json()
             access_token = body["access_token"]

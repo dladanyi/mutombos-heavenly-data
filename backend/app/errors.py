@@ -8,3 +8,7 @@ class YahooAccessDenied(YahooUnavailable):
 
 class YahooFormatError(YahooUnavailable):
     """Yahoo responded, but the payload did not have the expected shape."""
+
+
+class YahooTokenRejected(YahooUnavailable):
+    """Yahoo's token endpoint refused the refresh token (HTTP 4xx): revoked, expired or wrong app."""
