@@ -130,8 +130,10 @@ resource).
 ```
 
 - Found by following each league's `renew` link (previous season's league) from the configured
-  league. The walk ends at a league with no `renew`, or at one Yahoo answers with HTTP 403
-  (this account wasn't in it; 2024-25 today). That stop is remembered for a day.
+  league. The walk ends at a league with no `renew`, or at one neither account can read: Yahoo
+  answers HTTP 403 for the owner and for the optional second account
+  (`YAHOO_FALLBACK_REFRESH_TOKEN`). Without a second account that's 2024-25 today. That stop is
+  remembered for a day.
 - `complete: false` means a Yahoo outage cut the walk short, so older seasons may be missing.
 - `season` is the year the season starts (2025 = "2025-26").
 

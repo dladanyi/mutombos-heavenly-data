@@ -649,3 +649,19 @@ def test_allplay_season_stale_league_is_stale_and_no_store(http, client):
     resp = http.get("/api/allplay/season")
     assert resp.get_json()["stale"] is True
     assert resp.headers["Cache-Control"] == "no-store"
+
+
+def test_factory_wraps_http_only_with_fallback_token(monkeypatch, tmp_path):
+    from app.config import Settings
+    from app.yahoo_http import FallbackHttp, YahooHttp
+    monkeypatch.setattr("app.logging_setup.configure_logging", lambda: None)  # keep pytest's handlers
+
+    def built_http(settings):
+        app = create_app(settings=settings, static_dir=tmp_path)
+        return app.config["YAHOO_CLIENT"]._http
+
+    assert type(built_http(Settings("k", "s", "r", "123"))) is YahooHttp
+    wrapped = built_http(Settings("k", "s", "r", "123", fallback_refresh_token="f"))
+    assert isinstance(wrapped, FallbackHttp)
+    assert type(wrapped.primary) is YahooHttp and type(wrapped.fallback) is YahooHttp
+    assert (wrapped.primary._refresh_token, wrapped.fallback._refresh_token) == ("r", "f")

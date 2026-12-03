@@ -45,6 +45,7 @@ Set in Vercel → Project → Settings → Environment Variables, for **Producti
 | `YAHOO_CONSUMER_SECRET` | yes | From the Yahoo developer app |
 | `YAHOO_REFRESH_TOKEN` | yes | See below |
 | `YAHOO_LEAGUE_ID` | no | `46425` for the 2026-27 season |
+| `YAHOO_FALLBACK_REFRESH_TOKEN` | yes | Optional. A second account's refresh token, used only when Yahoo refuses the first (older seasons). See below |
 
 Changing an env var only takes effect on the next deployment (redeploy from the dashboard).
 
@@ -99,6 +100,27 @@ After approving, the browser goes to `https://localhost:8080/?code=...`, which w
 only the `code` value from the address bar and paste it straight away, since codes expire within
 minutes and work once. If the exchange fails, the script prints Yahoo's error (e.g.
 `invalid_grant`, `invalid_client`). Put it in `.env` and in the Vercel env var `YAHOO_REFRESH_TOKEN`, then redeploy.
+
+### Second account for older seasons
+
+Yahoo only lets an account read seasons it played in, so the season arrows stop at the owner's
+first season (2025-26). A friend who was in the league earlier can authorize the same Yahoo app.
+This needs no Yahoo approval of their own, because the app is what Yahoo approved.
+
+1. On a call or in a chat with the friend, run `get_refresh_token.py` as above and send them the
+   sign-in link it prints. The link holds only the Client ID.
+2. They sign in, click Agree, and send back the `code` value from the `https://localhost:8080/?code=...`
+   address. Paste it straight away.
+3. Store the printed token as `YAHOO_FALLBACK_REFRESH_TOKEN` (Sensitive, Production and Preview)
+   and redeploy. Never commit it.
+
+Instructions written for the friend:
+https://claude.ai/artifact/PXvX5Ub4c1tZvo3NYiu6s3 (private until shared).
+
+Every request still goes as the owner. Only a 403 is retried as the friend (`FallbackHttp`), and
+the runtime logs show a `Yahoo fallback account used` line when that answers. If the friend
+revokes access, the logs show `Yahoo fallback token rejected` and the arrows stop at the owner's
+first season again. Nothing else breaks.
 
 ## Local development
 
