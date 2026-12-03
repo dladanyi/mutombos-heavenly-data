@@ -141,3 +141,28 @@ class YahooHttp:
         self._expires_at = self._clock() + expires_in
         if new_refresh_token:
             self._refresh_token = new_refresh_token
+
+
+class FallbackHttp:
+    """Reads Yahoo as the primary account and, only when Yahoo refuses it (HTTP 403), retries the
+    same request as a second account: one that played in older seasons the primary can't read.
+    League data is the same whichever account fetches it.
+
+    A rejected fallback token (revoked, expired) reads as "no access", so the season walk ends
+    where it would without a fallback. A fallback outage stays an outage."""
+
+    def __init__(self, primary, fallback):
+        self.primary = primary
+        self.fallback = fallback
+
+    def get_json(self, path: str) -> dict:
+        try:
+            return self.primary.get_json(path)
+        except YahooAccessDenied as denied:
+            try:
+                data = self.fallback.get_json(path)
+            except YahooTokenRejected:
+                log.warning("Yahoo fallback token rejected", extra={"path": path})
+                raise denied from None
+            log.info("Yahoo fallback account used", extra={"path": path})
+            return data

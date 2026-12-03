@@ -9,6 +9,7 @@ from app.cache import Cache
 from app.errors import YahooAccessDenied, YahooUnavailable
 from app.parsing import parse_game_weeks
 from app.yahoo_client import YahooClient, pacific_today
+from app.yahoo_http import FallbackHttp
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -475,3 +476,44 @@ def test_season_teams_shares_the_final_season_cache(setup):
     client.final_season(key, finished=True)
     assert len(teams) == NUM_TEAMS and result.final
     assert http.calls[f"{PREV}/teams/stats"] == 1
+
+
+@pytest.fixture
+def two_accounts():
+    """The owner reads the current and previous leagues but gets a 403 for OLDEST (as FakeHttp
+    does by default); the friend is a second FakeHttp behind FallbackHttp."""
+    owner, friend, clock = FakeHttp(), FakeHttp(), Clock()
+    client = YahooClient(FallbackHttp(owner, friend), LEAGUE_ID, Cache(clock=clock),
+                         today=Today(WEEK3_END + timedelta(days=4)))
+    return client, owner, friend
+
+
+def oldest_league():
+    """prev_league.json moved back a season to stand in for OLDEST, with no older league."""
+    league = fixture("prev_league.json")
+    meta = league["fantasy_content"]["league"][0]
+    meta["season"] = str(int(meta["season"]) - 1)
+    meta["league_key"] = OLDEST.removeprefix("league/")
+    del meta["renew"]
+    return league
+
+
+def test_walk_reaches_seasons_only_the_fallback_can_read(two_accounts):
+    client, owner, friend = two_accounts
+    friend.overrides[OLDEST] = oldest_league()
+    seasons, complete, _ = client.seasons()
+    assert [s.season for s in seasons] == [2026, 2025, 2024]
+    assert seasons[-1].league_key == OLDEST.removeprefix("league/")
+    assert complete
+    assert friend.calls[OLDEST] == 1
+    assert friend.calls[LEAGUE] == 0 and friend.calls[PREV] == 0
+
+
+def test_walk_ends_where_neither_account_has_access(two_accounts):
+    client, owner, friend = two_accounts  # FakeHttp answers OLDEST with a 403 for both
+    seasons, complete, _ = client.seasons()
+    assert [s.season for s in seasons] == [2026, 2025]
+    assert complete
+    assert friend.calls[OLDEST] == 1
+    assert owner.calls[LEAGUE] == 2  # the bad-credential check went to the owner...
+    assert friend.calls[LEAGUE] == 0  # ...and never to the friend
