@@ -1,6 +1,7 @@
 """JSON API routes, cache headers and error handling (spec §5.5)."""
 import logging
 import re
+from contextlib import contextmanager
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
@@ -11,7 +12,7 @@ from werkzeug.exceptions import HTTPException, NotFound
 from app.all_play import season_all_play, week_all_play
 from app.cache import CacheResult
 from app.config import CATEGORIES
-from app.errors import YahooUnavailable
+from app.errors import YahooAccessDenied, YahooUnavailable
 from app.parsing import MatchupResult, Standing
 from app.rankings import build_rankings
 from app.stars import LEVELS, build_star_power
@@ -215,8 +216,9 @@ def stars():
 def past_stars(season: str):
     """Star Power for a finished season: final full-season ranks and end-of-season rosters."""
     ref, walk_results = _finished_season(season)
-    players, players_result = _client().season_top_players(ref.league_key, ref.finished, refresh=_refresh())
-    teams, teams_result = _client().season_teams(ref.league_key, ref.finished, refresh=_refresh())
+    with _season_gone_if_denied(ref):
+        players, players_result = _client().season_top_players(ref.league_key, ref.finished, refresh=_refresh())
+        teams, teams_result = _client().season_teams(ref.league_key, ref.finished, refresh=_refresh())
     results = (players_result, teams_result, *walk_results)
     body = {
         "season": ref.season,
@@ -257,12 +259,31 @@ def _finished_season(season: str):
     return ref, walk_results[:index + 1]
 
 
+class SeasonGone(NotFound):
+    """A past season the walk still lists (cached for up to a day) but no account can read any
+    more, e.g. after the fallback account was disconnected."""
+
+
+@contextmanager
+def _season_gone_if_denied(ref):
+    """A 403 on a past league means no account can read it now: 404, not an outage. But Yahoo
+    also answers 403 for a bad credential, so that only holds while the configured league still
+    loads (checked uncached). A 403 on the configured league itself stays a 503."""
+    try:
+        yield
+    except YahooAccessDenied:
+        if ref.current or not _client().current_league_readable():
+            raise
+        raise SeasonGone() from None
+
+
 @api.get("/api/seasons/<season>")
 def final_season(season: str):
     """A finished season: any past season, or the current one once Yahoo marks it finished."""
     ref, walk_results = _finished_season(season)
-    standings, standings_result, teams, stats_result = _client().final_season(
-        ref.league_key, ref.finished, refresh=_refresh())
+    with _season_gone_if_denied(ref):
+        standings, standings_result, teams, stats_result = _client().final_season(
+            ref.league_key, ref.finished, refresh=_refresh())
     body = {
         "season": ref.season,
         "league_key": ref.league_key,
@@ -307,6 +328,10 @@ def register_error_handlers(app: Flask) -> None:
         log.warning("Yahoo unavailable", extra={"path": request.path, "error": str(exc)})
         return _error(503, {"error": "yahoo_unavailable",
                             "message": "Yahoo Fantasy is unavailable right now. Try again shortly."})
+
+    @app.errorhandler(SeasonGone)
+    def season_gone(exc: SeasonGone):
+        return _error(404, {"error": "not_found", "message": "That season is no longer available."})
 
     @app.errorhandler(HTTPException)
     def http_error(exc: HTTPException):

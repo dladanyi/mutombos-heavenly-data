@@ -5,7 +5,7 @@ import pytest
 
 from app import create_app
 from app.cache import CacheResult
-from app.errors import YahooUnavailable
+from app.errors import YahooAccessDenied, YahooUnavailable
 from app.errors import YahooFormatError
 from app.parsing import LeagueInfo, MatchupResult, RankedPlayer, Standing, TeamStats
 from app.yahoo_client import SeasonRef
@@ -49,6 +49,8 @@ class FakeClient:
         self.standings_error = None
         self.final_stats_result = result(final=True)
         self.error = None
+        self.past_error = None  # raised only by the past-league fetches (not the season walk)
+        self.current_readable = True  # what current_league_readable() answers
         self.week_teams = {}  # week -> teams; default TEAMS
         self.week_stats_errors = {}  # week -> exception
         self.results_errors = {}  # week -> exception
@@ -95,12 +97,18 @@ class FakeClient:
     def season_top_players(self, league_key, finished, refresh=False):
         self.calls.append(("season_top_players", league_key, finished, refresh))
         self._maybe_fail()
+        if self.past_error:
+            raise self.past_error
         return self.top, self.past_top_result
 
     def season_teams(self, league_key, finished, refresh=False):
         self.calls.append(("season_teams", league_key, finished, refresh))
         self._maybe_fail()
         return TEAMS, self.final_stats_result
+
+    def current_league_readable(self):
+        self.calls.append(("current_league_readable",))
+        return self.current_readable
 
     def standings(self, refresh=False):
         self.calls.append(("standings", refresh))
@@ -110,6 +118,8 @@ class FakeClient:
 
     def final_season(self, league_key, finished, refresh=False):
         self.calls.append(("final_season", league_key, finished, refresh))
+        if self.past_error:
+            raise self.past_error
         return self.standing_rows, self.standings_result, TEAMS, self.final_stats_result
 
     def week_results(self, week, state, refresh=False):
@@ -649,3 +659,53 @@ def test_allplay_season_stale_league_is_stale_and_no_store(http, client):
     resp = http.get("/api/allplay/season")
     assert resp.get_json()["stale"] is True
     assert resp.headers["Cache-Control"] == "no-store"
+
+
+def test_factory_wraps_http_only_with_fallback_token(monkeypatch, tmp_path):
+    from app.config import Settings
+    from app.yahoo_http import FallbackHttp, YahooHttp
+    monkeypatch.setattr("app.logging_setup.configure_logging", lambda: None)  # keep pytest's handlers
+
+    def built_http(settings):
+        app = create_app(settings=settings, static_dir=tmp_path)
+        return app.config["YAHOO_CLIENT"]._http
+
+    assert type(built_http(Settings("k", "s", "r", "123"))) is YahooHttp
+    wrapped = built_http(Settings("k", "s", "r", "123", fallback_refresh_token="f"))
+    assert isinstance(wrapped, FallbackHttp)
+    assert type(wrapped.primary) is YahooHttp and type(wrapped.fallback) is YahooHttp
+    assert (wrapped.primary._refresh_token, wrapped.fallback._refresh_token) == ("r", "f")
+
+
+@pytest.mark.parametrize("path", ["/api/seasons/2025", "/api/stars/2025"])
+def test_past_season_no_account_can_read_is_404_with_message(http, client, path):
+    """A season still listed by a cached walk after the fallback account was disconnected:
+    'no longer available', never an outage."""
+    client.past_error = YahooAccessDenied("403")
+    response = http.get(path)
+    assert response.status_code == 404
+    assert response.get_json() == {"error": "not_found", "message": "That season is no longer available."}
+    assert headers(response) == NO_STORE
+
+
+@pytest.mark.parametrize("path", ["/api/seasons/2026", "/api/stars/2026"])
+def test_finished_current_season_403_stays_503(http, client, path):
+    """A 403 on the configured league means the owner's credential is broken: an outage."""
+    client.season_refs = [SeasonRef(2026, "478.l.1", True, True), client.season_refs[1]]
+    client.past_error = YahooAccessDenied("403")
+    assert http.get(path).status_code == 503
+
+
+def test_past_season_outage_stays_503(http, client):
+    client.past_error = YahooUnavailable("down")
+    assert http.get("/api/seasons/2025").status_code == 503
+
+
+@pytest.mark.parametrize("path", ["/api/seasons/2025", "/api/stars/2025"])
+def test_past_season_403_with_broken_owner_credential_stays_503(http, client, path):
+    """Yahoo also answers 403 for a bad credential: if the configured league doesn't load either,
+    it's an outage, as before this feature (with or without a fallback account)."""
+    client.past_error = YahooAccessDenied("403")
+    client.current_readable = False
+    assert http.get(path).status_code == 503
+    assert ("current_league_readable",) in client.calls

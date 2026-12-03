@@ -36,6 +36,8 @@ class Settings:
     consumer_secret: str
     refresh_token: str
     league_id: str
+    # A second account's refresh token, used only when Yahoo refuses the first (older seasons).
+    fallback_refresh_token: str | None = None
 
 
 _REQUIRED = ("YAHOO_CONSUMER_KEY", "YAHOO_CONSUMER_SECRET", "YAHOO_REFRESH_TOKEN", "YAHOO_LEAGUE_ID")
@@ -50,4 +52,5 @@ def load_settings(env: Mapping[str, str] = os.environ) -> Settings:
         consumer_secret=env["YAHOO_CONSUMER_SECRET"],
         refresh_token=env["YAHOO_REFRESH_TOKEN"],
         league_id=env["YAHOO_LEAGUE_ID"],
+        fallback_refresh_token=env.get("YAHOO_FALLBACK_REFRESH_TOKEN") or None,
     )

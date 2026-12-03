@@ -14,11 +14,14 @@ def create_app(*, settings=None, client=None, static_dir: Path | None = None) ->
         from app.config import load_settings
         from app.logging_setup import configure_logging
         from app.yahoo_client import YahooClient
-        from app.yahoo_http import YahooHttp
+        from app.yahoo_http import FallbackHttp, YahooHttp
 
         configure_logging()
         settings = settings or load_settings()
         http = YahooHttp(settings.consumer_key, settings.consumer_secret, settings.refresh_token)
+        if settings.fallback_refresh_token:
+            http = FallbackHttp(http, YahooHttp(settings.consumer_key, settings.consumer_secret,
+                                                settings.fallback_refresh_token))
         client = YahooClient(http, settings.league_id, Cache())
 
     app = Flask(__name__, static_folder=None)

@@ -1,8 +1,8 @@
 import pytest
 import requests
 
-from app.errors import YahooAccessDenied, YahooUnavailable
-from app.yahoo_http import API_BASE, TOKEN_URL, YahooHttp
+from app.errors import YahooAccessDenied, YahooTokenRejected, YahooUnavailable
+from app.yahoo_http import API_BASE, TOKEN_URL, FallbackHttp, YahooHttp
 
 
 class FakeResponse:
@@ -261,3 +261,119 @@ def test_403_raises_access_denied():
         make(session).get_json("league/454.l.37383")
     assert isinstance(exc.value, YahooUnavailable)
     assert len(session.get_calls) == 1
+
+
+@pytest.mark.parametrize("status", [400, 401])
+def test_rejected_refresh_token_raises_token_rejected(status):
+    session = FakeSession(posts=[FakeResponse(status, {"error": "invalid_grant"})])
+    with pytest.raises(YahooTokenRejected):
+        make(session).get_json("a")
+
+
+@pytest.mark.parametrize("failure", [FakeResponse(500, {}), FakeResponse(408, {}), FakeResponse(429, {}),
+                                     requests.Timeout("slow")])
+def test_token_endpoint_outage_is_not_token_rejected(failure):
+    session = FakeSession(posts=[failure])
+    with pytest.raises(YahooUnavailable) as exc:
+        make(session).get_json("a")
+    assert not isinstance(exc.value, YahooTokenRejected)
+
+
+def test_rejected_kind_survives_cooldown():
+    clock = Clock()
+    session = FakeSession(posts=[FakeResponse(400, {"error": "invalid_grant"})])
+    http = make(session, clock)
+    with pytest.raises(YahooTokenRejected):
+        http.get_json("a")
+    clock.now += 10
+    with pytest.raises(YahooTokenRejected):  # cooldown: no second POST
+        http.get_json("a")
+    assert len(session.post_calls) == 1
+
+
+def test_outage_kind_survives_cooldown():
+    clock = Clock()
+    session = FakeSession(posts=[requests.Timeout("slow")])
+    http = make(session, clock)
+    with pytest.raises(YahooUnavailable):
+        http.get_json("a")
+    clock.now += 10
+    with pytest.raises(YahooUnavailable) as exc:  # cooldown: no second POST
+        http.get_json("a")
+    assert not isinstance(exc.value, YahooTokenRejected)
+    assert len(session.post_calls) == 1
+
+
+class Getter:
+    """A JsonGetter stub: answers with (or raises) one queued item per call, recording paths."""
+
+    def __init__(self, *items):
+        self.items = list(items)
+        self.paths = []
+
+    def get_json(self, path):
+        self.paths.append(path)
+        item = self.items.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+
+def test_primary_answer_never_calls_fallback():
+    primary, fallback = Getter({"ok": 1}), Getter()
+    assert FallbackHttp(primary, fallback).get_json("league/x") == {"ok": 1}
+    assert fallback.paths == []
+
+
+def test_primary_outage_does_not_fall_back():
+    error = YahooUnavailable("down")
+    primary, fallback = Getter(error), Getter()
+    with pytest.raises(YahooUnavailable) as exc:
+        FallbackHttp(primary, fallback).get_json("league/x")
+    assert exc.value is error
+    assert fallback.paths == []
+
+
+def test_primary_token_rejected_does_not_fall_back():
+    primary, fallback = Getter(YahooTokenRejected("revoked")), Getter()
+    with pytest.raises(YahooTokenRejected):
+        FallbackHttp(primary, fallback).get_json("league/x")
+    assert fallback.paths == []
+
+
+def test_primary_403_uses_fallback():
+    primary, fallback = Getter(YahooAccessDenied("403")), Getter({"old": 1})
+    assert FallbackHttp(primary, fallback).get_json("league/x") == {"old": 1}
+    assert fallback.paths == ["league/x"]
+
+
+def test_both_403_raises_access_denied():
+    primary, fallback = Getter(YahooAccessDenied("403 owner")), Getter(YahooAccessDenied("403 friend"))
+    with pytest.raises(YahooAccessDenied):
+        FallbackHttp(primary, fallback).get_json("league/x")
+
+
+def test_fallback_token_rejected_reads_as_no_access():
+    primary_error = YahooAccessDenied("403 owner")
+    primary, fallback = Getter(primary_error), Getter(YahooTokenRejected("revoked"))
+    with pytest.raises(YahooAccessDenied) as exc:
+        FallbackHttp(primary, fallback).get_json("league/x")
+    assert exc.value is primary_error
+
+
+def test_fallback_outage_stays_an_outage():
+    primary, fallback = Getter(YahooAccessDenied("403")), Getter(YahooUnavailable("down"))
+    with pytest.raises(YahooUnavailable) as exc:
+        FallbackHttp(primary, fallback).get_json("league/x")
+    assert not isinstance(exc.value, (YahooAccessDenied, YahooTokenRejected))
+
+
+def test_fallback_logs_path_only(caplog):
+    caplog.set_level("INFO", logger="app.yahoo_http")
+    FallbackHttp(Getter(YahooAccessDenied("403")), Getter({"old": 1})).get_json("league/x")
+    with pytest.raises(YahooAccessDenied):
+        FallbackHttp(Getter(YahooAccessDenied("403")), Getter(YahooTokenRejected("no"))).get_json("league/x")
+    used, rejected = caplog.records
+    assert (used.levelname, used.getMessage(), used.path) == ("INFO", "Yahoo fallback account used", "league/x")
+    assert (rejected.levelname, rejected.getMessage(), rejected.path) == (
+        "WARNING", "Yahoo fallback token rejected", "league/x")

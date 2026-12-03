@@ -51,3 +51,15 @@ def test_categories_order_and_flags():
 
 def test_yahoo_format_error_is_unavailable():
     assert issubclass(YahooFormatError, YahooUnavailable)
+
+
+def test_fallback_token_is_optional():
+    assert load_settings(REQUIRED).fallback_refresh_token is None
+
+
+def test_fallback_token_read_when_set():
+    assert load_settings({**REQUIRED, "YAHOO_FALLBACK_REFRESH_TOKEN": "f"}).fallback_refresh_token == "f"
+
+
+def test_empty_fallback_token_counts_as_unset():
+    assert load_settings({**REQUIRED, "YAHOO_FALLBACK_REFRESH_TOKEN": ""}).fallback_refresh_token is None

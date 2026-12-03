@@ -165,6 +165,16 @@ class YahooClient:
         result = self._fetch(f"league/{league_key}/teams/stats", parse_team_stats, ttl, refresh)
         return result.data, result
 
+    def current_league_readable(self) -> bool:
+        """Whether the configured league loads right now, asked uncached: Yahoo also answers 403
+        for a bad credential, so a 403 elsewhere only means "no access" when this is True. A cached
+        current league proves nothing."""
+        try:
+            self._http.get_json(self._league_path)
+        except YahooUnavailable:
+            return False
+        return True
+
     def _league_or_denied(self, key: str) -> Callable[[], LeagueInfo | None]:
         """Fetch a previous league; None means this account can't read it (end of history).
 
@@ -174,12 +184,10 @@ class YahooClient:
         def fetch() -> LeagueInfo | None:
             try:
                 return parse_league(self._http.get_json(f"league/{key}"))
-            except YahooAccessDenied as denied:
-                try:
-                    self._http.get_json(self._league_path)
-                except YahooUnavailable:
-                    raise denied from None
-                return None
+            except YahooAccessDenied:
+                if self.current_league_readable():
+                    return None
+                raise
         return fetch
 
     def _fetch(self, path: str, parse: Callable[[dict], object], ttl: float | None, refresh: bool,

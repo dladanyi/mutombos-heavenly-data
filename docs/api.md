@@ -130,8 +130,10 @@ resource).
 ```
 
 - Found by following each league's `renew` link (previous season's league) from the configured
-  league. The walk ends at a league with no `renew`, or at one Yahoo answers with HTTP 403
-  (this account wasn't in it; 2024-25 today). That stop is remembered for a day.
+  league. The walk ends at a league with no `renew`, or at one neither account can read: Yahoo
+  answers HTTP 403 for the owner and for the optional second account
+  (`YAHOO_FALLBACK_REFRESH_TOKEN`). Without a second account that's 2024-25 today. That stop is
+  remembered for a day.
 - `complete: false` means a Yahoo outage cut the walk short, so older seasons may be missing.
 - `season` is the year the season starts (2025 = "2025-26").
 
@@ -140,6 +142,10 @@ resource).
 For finished seasons only: any past season, and the current one once Yahoo marks it finished
 (the off-season). 404 for the in-progress current season (use `/api/rankings/season`) and for
 a season that isn't in the list. 503 if the season isn't found while the list is incomplete.
+404 with `"message": "That season is no longer available."` for a past season the list still
+shows (it's cached for up to a day) but no account can read any more, e.g. after the second
+account was disconnected. That only applies while the configured league still loads (checked
+uncached); otherwise the 403 is a bad credential and the answer is 503.
 
 ```json
 {
@@ -197,7 +203,9 @@ finished season: any past season, or the current one once Yahoo marks it finishe
 - For a past league Yahoo returns the **final full-season ranks** and **end-of-season
   ownership**, so a player traded mid-season counts for the team that finished with him.
 - `season` is matched the same way as `/api/seasons/<season>`: 404 for the in-progress season,
-  an unknown season or bad input, and 503 if an outage cut the season list short.
+  an unknown season or bad input, and 503 if an outage cut the season list short. Also 404 with
+  `"message": "That season is no longer available."` for a listed past season no account can
+  read any more.
 - A finished season is cached forever on the server, with final headers once both the players
   and the team list are final. Otherwise the 1-hour Star Power headers apply.
 
@@ -247,6 +255,6 @@ finished season: any past season, or the current one once Yahoo marks it finishe
 
 | Status | Body |
 |---|---|
-| 404 | `{"error": "not_found"}`, including a week outside `start_week..current_week` and an unknown or in-progress season |
+| 404 | `{"error": "not_found"}`, including a week outside `start_week..current_week` and an unknown or in-progress season; a listed past season no account can read any more adds `"message": "That season is no longer available."` |
 | 503 | `{"error": "yahoo_unavailable", "message": "..."}`, when Yahoo failed and nothing is cached |
 | 500 | `{"error": "internal", "message": "..."}` |

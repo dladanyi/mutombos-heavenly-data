@@ -273,3 +273,12 @@ category by a lot and loses the rest narrowly; all-play counts what wins head-to
   longest, would mean draft results or about 230 past-week roster calls. Star Power has its own
   season arrows, independent of Full Season's. See
   `docs/specs/2026-11-14-star-power-past-seasons-design.md`.
+- **A second Yahoo account for older seasons, used only on a 403 (2026-12-02).** Yahoo only lets
+  an account read seasons it played in. The optional `YAHOO_FALLBACK_REFRESH_TOKEN` (a friend's
+  token for the same approved app) is tried only when Yahoo refuses the owner, through a
+  `FallbackHttp` wrapper, so the current season never depends on it. A revoked friend token ends
+  the season walk as it does today, and a friend outage is an outage. Rejected: remembering which
+  account reads each league (no wasted 403s, but every past-season call would need the account
+  passed in), and swapping in the friend's token everywhere (only works if the friend is in the
+  current league, and the whole site would depend on their account). See
+  `docs/specs/2026-12-02-fallback-account-design.md`.
