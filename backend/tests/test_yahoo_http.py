@@ -270,7 +270,8 @@ def test_rejected_refresh_token_raises_token_rejected(status):
         make(session).get_json("a")
 
 
-@pytest.mark.parametrize("failure", [FakeResponse(500, {}), requests.Timeout("slow")])
+@pytest.mark.parametrize("failure", [FakeResponse(500, {}), FakeResponse(408, {}), FakeResponse(429, {}),
+                                     requests.Timeout("slow")])
 def test_token_endpoint_outage_is_not_token_rejected(failure):
     session = FakeSession(posts=[failure])
     with pytest.raises(YahooUnavailable) as exc:

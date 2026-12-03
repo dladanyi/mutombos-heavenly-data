@@ -100,11 +100,14 @@ rate limit doesn't turn into one slow Yahoo call per visitor.
 The consumer key, consumer secret and refresh token come from Vercel environment variables.
 `yahoo_http.py` exchanges the refresh token for an access token in memory and renews it
 before it expires (tokens last 1 h). It never prompts for input and never writes to disk.
-A 4xx from the token endpoint raises `YahooTokenRejected` (a `YahooUnavailable`); timeouts and
-5xx raise plain `YahooUnavailable`.
+A 4xx from the token endpoint (except 408 and 429) raises `YahooTokenRejected` (a
+`YahooUnavailable`); timeouts, 408, 429 and 5xx raise plain `YahooUnavailable`.
 
 When `YAHOO_FALLBACK_REFRESH_TOKEN` is set, `create_app` wraps the owner's `YahooHttp` in
 `FallbackHttp` with a second `YahooHttp` for that token. A request the owner gets a 403 for is
 retried once as the second account, so the season walk reaches seasons only that account played
 in. A rejected fallback token reads as "no access" (the walk ends as it would without it), and a
-fallback outage stays an outage. `YahooClient` doesn't know there are two accounts.
+fallback outage stays an outage. `YahooClient` doesn't know there are two accounts. If a past
+season the cached walk still lists can no longer be read (403 for both), its routes answer 404
+"That season is no longer available." instead of a 503; a 403 on the configured league stays a
+503.

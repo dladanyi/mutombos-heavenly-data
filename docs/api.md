@@ -142,6 +142,9 @@ resource).
 For finished seasons only: any past season, and the current one once Yahoo marks it finished
 (the off-season). 404 for the in-progress current season (use `/api/rankings/season`) and for
 a season that isn't in the list. 503 if the season isn't found while the list is incomplete.
+404 with `"message": "That season is no longer available."` for a past season the list still
+shows (it's cached for up to a day) but no account can read any more, e.g. after the second
+account was disconnected.
 
 ```json
 {
@@ -199,7 +202,9 @@ finished season: any past season, or the current one once Yahoo marks it finishe
 - For a past league Yahoo returns the **final full-season ranks** and **end-of-season
   ownership**, so a player traded mid-season counts for the team that finished with him.
 - `season` is matched the same way as `/api/seasons/<season>`: 404 for the in-progress season,
-  an unknown season or bad input, and 503 if an outage cut the season list short.
+  an unknown season or bad input, and 503 if an outage cut the season list short. Also 404 with
+  `"message": "That season is no longer available."` for a listed past season no account can
+  read any more.
 - A finished season is cached forever on the server, with final headers once both the players
   and the team list are final. Otherwise the 1-hour Star Power headers apply.
 
@@ -249,6 +254,6 @@ finished season: any past season, or the current one once Yahoo marks it finishe
 
 | Status | Body |
 |---|---|
-| 404 | `{"error": "not_found"}`, including a week outside `start_week..current_week` and an unknown or in-progress season |
+| 404 | `{"error": "not_found"}`, including a week outside `start_week..current_week` and an unknown or in-progress season; a listed past season no account can read any more adds `"message": "That season is no longer available."` |
 | 503 | `{"error": "yahoo_unavailable", "message": "..."}`, when Yahoo failed and nothing is cached |
 | 500 | `{"error": "internal", "message": "..."}` |

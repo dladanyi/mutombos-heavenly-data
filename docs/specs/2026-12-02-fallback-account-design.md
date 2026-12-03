@@ -58,8 +58,8 @@ The user picked approach 1.
     or raise `YahooAccessDenied` if it also gets a 403, so the walk ends there as it does today.
   - Primary raises `YahooUnavailable` (anything but a 403): re-raise it. Don't try the fallback,
     because it's an outage, not a permissions question.
-  - The fallback's token is **rejected** (the token endpoint answers 4xx, e.g. `invalid_grant`
-    after the friend disconnects the app): raise the primary's `YahooAccessDenied`. The walk then
+  - The fallback's token is **rejected** (the token endpoint answers 4xx other than 408 and 429,
+    e.g. `invalid_grant` after the friend disconnects the app): raise the primary's `YahooAccessDenied`. The walk then
     ends at the owner's oldest season, as it does today.
   - The fallback has an **outage** (timeout, connection error, 5xx): raise `YahooUnavailable`. The
     walk marks itself incomplete and the cache keeps serving what it had, as it does for any
@@ -74,6 +74,9 @@ The user picked approach 1.
   it. Otherwise a rejected token looks like an outage during the cooldown.
 - **`create_app`.** Wrap only when the setting is present:
   `FallbackHttp(YahooHttp(key, secret, owner), YahooHttp(key, secret, friend))`.
+- **A listed past season nobody can read any more** (the walk caches each league for a day, so a
+  warm instance can still list a season after the friend disconnects): its routes answer 404
+  "That season is no longer available.", never a 503. Added after the final review.
 - **The "bad credential" check.** `_league_or_denied` checks a 403 by fetching the current league
   through `self._http`. That now goes through the wrapper and is answered by the owner, so the
   check is unchanged.

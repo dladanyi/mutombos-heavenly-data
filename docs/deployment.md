@@ -112,7 +112,9 @@ This needs no Yahoo approval of their own, because the app is what Yahoo approve
 2. They sign in, click Agree, and send back the `code` value from the `https://localhost:8080/?code=...`
    address. Paste it straight away.
 3. Store the printed token as `YAHOO_FALLBACK_REFRESH_TOKEN` (Sensitive, Production and Preview)
-   and redeploy. Never commit it.
+   and redeploy. Never commit it. **The script says to store it as `YAHOO_REFRESH_TOKEN`: ignore
+   that here.** Overwriting the owner's token would make the whole site run on the friend's
+   account.
 
 Instructions written for the friend:
 https://claude.ai/artifact/PXvX5Ub4c1tZvo3NYiu6s3 (private until shared).
@@ -120,7 +122,12 @@ https://claude.ai/artifact/PXvX5Ub4c1tZvo3NYiu6s3 (private until shared).
 Every request still goes as the owner. Only a 403 is retried as the friend (`FallbackHttp`), and
 the runtime logs show a `Yahoo fallback account used` line when that answers. If the friend
 revokes access, the logs show `Yahoo fallback token rejected` and the arrows stop at the owner's
-first season again. Nothing else breaks.
+first season again. Nothing else breaks. For up to a day a warm instance may still list the
+friend's seasons; opening one then shows "That season is no longer available." Each fallback
+answer is preceded by a `Yahoo request failed` warning (status 403) from the owner's account,
+which is expected. A revoked friend token also logs `Yahoo token refresh rejected`, the same line
+as an owner rejection; the `Yahoo fallback token rejected` warning right after it tells them
+apart. Token-endpoint 408 and 429 count as outages, not rejections.
 
 ## Local development
 

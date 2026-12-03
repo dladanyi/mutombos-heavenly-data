@@ -125,7 +125,9 @@ class YahooHttp:
         if response.status_code != 200:
             log.error("Yahoo token refresh rejected", extra={"status": response.status_code,
                                                              "yahoo_error": _yahoo_error(response)})
-            kind = YahooTokenRejected if 400 <= response.status_code < 500 else YahooUnavailable
+            # 408 and 429 are Yahoo being slow or busy, not a verdict on the token.
+            rejected = 400 <= response.status_code < 500 and response.status_code not in (408, 429)
+            kind = YahooTokenRejected if rejected else YahooUnavailable
             raise kind(f"Yahoo token refresh returned HTTP {response.status_code}")
         try:
             body = response.json()
