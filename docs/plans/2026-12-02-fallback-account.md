@@ -56,7 +56,8 @@ history) from an outage. `YahooClient` and the routes don't change.
 - Produces: `class YahooTokenRejected(YahooUnavailable)` in `app/errors.py`. Docstring: "Yahoo's
   token endpoint refused the refresh token (HTTP 4xx): revoked, expired or wrong app."
 - Produces: `YahooHttp._renew` raises `YahooTokenRejected` when the token endpoint answers
-  400–499, and plain `YahooUnavailable` for 5xx, timeouts and connection errors (as today).
+  400–499 except 408 and 429, and plain `YahooUnavailable` for 408, 429, 5xx, timeouts and
+  connection errors (as today). (408/429 added after the final review.)
   During the 30 s cooldown, `_token` raises the same class as the failure that started it.
 
 - [ ] **Step 1: Write the failing tests**
@@ -240,7 +241,7 @@ Expected: FAIL (`unexpected keyword` / `AttributeError`).
 - [ ] **Step 4: Run the whole backend suite.** Expected: all pass.
 
 - [ ] **Step 5: Update the docs**
-  - `deployment.md`: add a row to the env var table (`YAHOO_FALLBACK_REFRESH_TOKEN`, no, "A second
+  - `deployment.md`: add a row to the env var table (`YAHOO_FALLBACK_REFRESH_TOKEN`, Sensitive: yes, "A second
     account's refresh token, used only when Yahoo refuses the first (older seasons)"). Add a
     subsection under "Refresh token", "Second account for older seasons": the friend opens the
     sign-in link from `get_refresh_token.py` during a call and sends the `code`. Store the

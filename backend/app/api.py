@@ -266,12 +266,13 @@ class SeasonGone(NotFound):
 
 @contextmanager
 def _season_gone_if_denied(ref):
-    """A 403 on a past league means no account can read it now: 404, not an outage. A 403 on the
-    configured league means the owner's credential is broken, which stays a 503."""
+    """A 403 on a past league means no account can read it now: 404, not an outage. But Yahoo
+    also answers 403 for a bad credential, so that only holds while the configured league still
+    loads (checked uncached). A 403 on the configured league itself stays a 503."""
     try:
         yield
     except YahooAccessDenied:
-        if ref.current:
+        if ref.current or not _client().current_league_readable():
             raise
         raise SeasonGone() from None
 

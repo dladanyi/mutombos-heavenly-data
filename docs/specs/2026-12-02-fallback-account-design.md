@@ -76,7 +76,9 @@ The user picked approach 1.
   `FallbackHttp(YahooHttp(key, secret, owner), YahooHttp(key, secret, friend))`.
 - **A listed past season nobody can read any more** (the walk caches each league for a day, so a
   warm instance can still list a season after the friend disconnects): its routes answer 404
-  "That season is no longer available.", never a 503. Added after the final review.
+  "That season is no longer available.", never a 503, as long as the configured league still
+  loads (checked uncached; otherwise the 403 is a bad credential and stays a 503, as before).
+  Added after the final review and PR review.
 - **The "bad credential" check.** `_league_or_denied` checks a 403 by fetching the current league
   through `self._http`. That now goes through the wrapper and is answered by the owner, so the
   check is unchanged.

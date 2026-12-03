@@ -144,7 +144,8 @@ For finished seasons only: any past season, and the current one once Yahoo marks
 a season that isn't in the list. 503 if the season isn't found while the list is incomplete.
 404 with `"message": "That season is no longer available."` for a past season the list still
 shows (it's cached for up to a day) but no account can read any more, e.g. after the second
-account was disconnected.
+account was disconnected. That only applies while the configured league still loads (checked
+uncached); otherwise the 403 is a bad credential and the answer is 503.
 
 ```json
 {

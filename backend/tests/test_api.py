@@ -50,6 +50,7 @@ class FakeClient:
         self.final_stats_result = result(final=True)
         self.error = None
         self.past_error = None  # raised only by the past-league fetches (not the season walk)
+        self.current_readable = True  # what current_league_readable() answers
         self.week_teams = {}  # week -> teams; default TEAMS
         self.week_stats_errors = {}  # week -> exception
         self.results_errors = {}  # week -> exception
@@ -104,6 +105,10 @@ class FakeClient:
         self.calls.append(("season_teams", league_key, finished, refresh))
         self._maybe_fail()
         return TEAMS, self.final_stats_result
+
+    def current_league_readable(self):
+        self.calls.append(("current_league_readable",))
+        return self.current_readable
 
     def standings(self, refresh=False):
         self.calls.append(("standings", refresh))
@@ -694,3 +699,13 @@ def test_finished_current_season_403_stays_503(http, client, path):
 def test_past_season_outage_stays_503(http, client):
     client.past_error = YahooUnavailable("down")
     assert http.get("/api/seasons/2025").status_code == 503
+
+
+@pytest.mark.parametrize("path", ["/api/seasons/2025", "/api/stars/2025"])
+def test_past_season_403_with_broken_owner_credential_stays_503(http, client, path):
+    """Yahoo also answers 403 for a bad credential: if the configured league doesn't load either,
+    it's an outage, as before this feature (with or without a fallback account)."""
+    client.past_error = YahooAccessDenied("403")
+    client.current_readable = False
+    assert http.get(path).status_code == 503
+    assert ("current_league_readable",) in client.calls

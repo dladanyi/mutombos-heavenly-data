@@ -517,3 +517,19 @@ def test_walk_ends_where_neither_account_has_access(two_accounts):
     assert friend.calls[OLDEST] == 1
     assert owner.calls[LEAGUE] == 2  # the bad-credential check went to the owner...
     assert friend.calls[LEAGUE] == 0  # ...and never to the friend
+
+
+def test_current_league_readable_fetches_uncached(setup):
+    client, http, *_ = setup
+    client.league()  # cached now; the check must still ask Yahoo
+    assert client.current_league_readable() is True
+    assert http.calls[LEAGUE] == 2
+
+
+def test_current_league_unreadable_on_403_or_outage(setup):
+    client, http, *_ = setup
+    http.denied.add(LEAGUE)
+    assert client.current_league_readable() is False
+    http.denied.clear()
+    http.failing.add(LEAGUE)
+    assert client.current_league_readable() is False

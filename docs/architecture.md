@@ -108,6 +108,8 @@ When `YAHOO_FALLBACK_REFRESH_TOKEN` is set, `create_app` wraps the owner's `Yaho
 retried once as the second account, so the season walk reaches seasons only that account played
 in. A rejected fallback token reads as "no access" (the walk ends as it would without it), and a
 fallback outage stays an outage. `YahooClient` doesn't know there are two accounts. If a past
-season the cached walk still lists can no longer be read (403 for both), its routes answer 404
-"That season is no longer available." instead of a 503; a 403 on the configured league stays a
+season the cached walk still lists can no longer be read (403 for both) while the configured
+league still loads, its routes answer 404 "That season is no longer available." instead of a
+503. `YahooClient.current_league_readable()` is that uncached check, shared with the walk's
+bad-credential test; if the configured league doesn't load (or the 403 was on it), it stays a
 503.
